@@ -40,4 +40,18 @@ function validateRegistration(input) {
   return { errors, values };
 }
 
-module.exports = { validateRegistration, validatePassword };
+// Login checks presence and format only; password strength rules apply at registration.
+function validateLogin(input) {
+  const body = input && typeof input === 'object' ? input : {};
+  const values = {
+    email: typeof body.email === 'string' ? body.email.trim().toLowerCase() : '',
+    password: typeof body.password === 'string' ? body.password : '',
+  };
+  const errors = {};
+  if (!values.email) errors.email = 'Email is required.';
+  else if (!EMAIL_RE.test(values.email)) errors.email = 'Email address is invalid.';
+  if (!values.password) errors.password = 'Password is required.';
+  return { errors, values };
+}
+
+module.exports = { validateRegistration, validateLogin, validatePassword };
