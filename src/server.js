@@ -4,22 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const { validateRegistration, validateLogin } = require('./validation');
 const { UserStore, DuplicateEmailError } = require('./userStore');
-const { SessionStore } = require('./sessionStore');
-
-const SESSION_COOKIE = 'sid';
-
-function getSessionToken(req) {
-  for (const part of (req.headers.cookie || '').split(';')) {
-    const [name, value] = part.trim().split('=');
-    if (name === SESSION_COOKIE) return value;
-  }
-  return undefined;
-}
-
-function sessionCookie(req, token, maxAgeSeconds) {
-  const secure = req.socket.encrypted || process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  return `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAgeSeconds}${secure}`;
-}
+const { SessionManager } = require('./sessionManager');
+const { createProtectedRoutes } = require('./protectedRoutes');
 
 function readJson(req) {
   return new Promise((resolve, reject) => {
@@ -33,7 +19,8 @@ function readJson(req) {
   });
 }
 
-function createServer(store = new UserStore(), sessions = new SessionStore()) {
+function createServer(store = new UserStore(), sessions) {
+  const sessionManager = new SessionManager(sessions);
   const send = (res, status, obj, headers = {}) => {
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers });
     res.end(JSON.stringify(obj));
@@ -42,27 +29,13 @@ function createServer(store = new UserStore(), sessions = new SessionStore()) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(fs.readFileSync(path.join(__dirname, '..', 'public', file)));
   };
-  const currentUser = (req) => {
-    const session = sessions.get(getSessionToken(req));
-    return session ? store.getPublicByEmail(session.email) : null;
-  };
+  const handleProtected = createProtectedRoutes({ sessionManager, store, send, sendPage });
   return http.createServer(async (req, res) => {
     if (req.method === 'GET' && (req.url === '/' || req.url === '/register')) {
       return sendPage(res, 'register.html');
     }
     if (req.method === 'GET' && req.url === '/login') return sendPage(res, 'login.html');
-    if (req.method === 'GET' && req.url === '/dashboard') {
-      if (!currentUser(req)) {
-        res.writeHead(302, { Location: '/login', 'Cache-Control': 'no-store' });
-        return res.end();
-      }
-      return sendPage(res, 'dashboard.html');
-    }
-    if (req.method === 'GET' && req.url === '/api/me') {
-      const user = currentUser(req);
-      if (!user) return send(res, 401, { message: 'Please log in to continue.' });
-      return send(res, 200, { user });
-    }
+    if (handleProtected(req, res)) return;
     if (req.method === 'POST' && req.url === '/api/login') {
       // Requiring JSON blocks cross-site HTML form posts (login CSRF).
       if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) {
@@ -77,17 +50,13 @@ function createServer(store = new UserStore(), sessions = new SessionStore()) {
       try {
         const user = await store.verifyCredentials(values.email, values.password);
         if (!user) return send(res, 401, { message: 'Invalid email or password.' });
-        sessions.destroy(getSessionToken(req));
-        const token = sessions.create(user.email);
-        return send(res, 200, { message: 'Login successful.', user },
-          { 'Set-Cookie': sessionCookie(req, token, Math.floor(sessions.ttlMs / 1000)) });
+        return send(res, 200, { message: 'Login successful.', user }, sessionManager.login(req, user.email));
       } catch {
         return send(res, 500, { message: 'Something went wrong. Please try again later.' });
       }
     }
     if (req.method === 'POST' && req.url === '/api/logout') {
-      sessions.destroy(getSessionToken(req));
-      return send(res, 200, { message: 'You have been logged out.' }, { 'Set-Cookie': sessionCookie(req, '', 0) });
+      return send(res, 200, { message: 'You have been logged out.' }, sessionManager.logout(req));
     }
     if (req.method === 'POST' && req.url === '/api/register') {
       let body;

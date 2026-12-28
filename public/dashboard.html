@@ -37,6 +37,8 @@ document.getElementById('logout').addEventListener('click', async () => {
     if (res.ok) location.replace('/login'); else fail();
   } catch { fail(); }
 });
+// The Back button can restore this page from memory after logout; reload so the server re-checks the session.
+window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 load().catch(fail);
 </script>
 </body>
