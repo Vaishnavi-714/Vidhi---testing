@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard</title>
+<style>
+  body { font-family: sans-serif; max-width: 420px; margin: 3rem auto; padding: 0 1rem; }
+  label { display: block; margin-top: 1rem; font-weight: 600; }
+  input { width: 100%; padding: .5rem; box-sizing: border-box; }
+  .error { color: #b00020; font-size: .85rem; min-height: 1em; }
+  #message { margin-top: 1rem; padding: .75rem; display: none; border-radius: 4px; }
+  #message.ok { display: block; background: #e6f4ea; color: #1e6b34; }
+  #message.err { display: block; background: #fdecea; color: #b00020; }
+  button { margin-top: 1.5rem; padding: .6rem 1.2rem; }
+  small { color: #555; }
+</style>
+</head>
+<body>
+<h1>Dashboard</h1>
+<div id="message" role="alert"></div>
+<p id="welcome"></p>
+<button id="logout" type="button">Log out</button>
+<script>
+const msg = document.getElementById('message');
+function fail() { msg.textContent = 'Network error. Please try again.'; msg.className = 'err'; }
+async function load() {
+  const res = await fetch('/api/me');
+  if (res.status === 401) return location.replace('/login');
+  if (!res.ok) return fail();
+  const { user } = await res.json();
+  document.getElementById('welcome').textContent = `Welcome, ${user.firstName} ${user.lastName} (${user.email}).`;
+}
+document.getElementById('logout').addEventListener('click', async () => {
+  try {
+    const res = await fetch('/api/logout', { method: 'POST' });
+    if (res.ok) location.replace('/login'); else fail();
+  } catch { fail(); }
+});
+load().catch(fail);
+</script>
+</body>
+</html>
