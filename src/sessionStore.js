@@ -34,6 +34,12 @@ class SessionStore {
   destroy(token) {
     this.sessions.delete(token);
   }
+
+  destroyAllFor(email) {
+    for (const [token, s] of this.sessions) {
+      if (s.email === email) this.sessions.delete(token);
+    }
+  }
 }
 
 module.exports = { SessionStore };

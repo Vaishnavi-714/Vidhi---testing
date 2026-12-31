@@ -54,4 +54,30 @@ function validateLogin(input) {
   return { errors, values };
 }
 
-module.exports = { validateRegistration, validateLogin, validatePassword };
+function validateResetRequest(input) {
+  const body = input && typeof input === 'object' ? input : {};
+  const values = { email: typeof body.email === 'string' ? body.email.trim().toLowerCase() : '' };
+  const errors = {};
+  if (!values.email) errors.email = 'Email is required.';
+  else if (!EMAIL_RE.test(values.email)) errors.email = 'Email address is invalid.';
+  return { errors, values };
+}
+
+function validateNewPassword(input) {
+  const body = input && typeof input === 'object' ? input : {};
+  const values = {
+    password: typeof body.password === 'string' ? body.password : '',
+    confirmPassword: typeof body.confirmPassword === 'string' ? body.confirmPassword : '',
+  };
+  const errors = {};
+  if (!values.password) errors.password = 'Password is required.';
+  else {
+    const pe = validatePassword(values.password);
+    if (pe.length) errors.password = pe.join(' ');
+  }
+  if (!values.confirmPassword) errors.confirmPassword = 'Please confirm your password.';
+  else if (values.password && values.password !== values.confirmPassword) errors.confirmPassword = 'Passwords do not match.';
+  return { errors, values };
+}
+
+module.exports = { validateRegistration, validateLogin, validatePassword, validateResetRequest, validateNewPassword };

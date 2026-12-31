@@ -34,13 +34,23 @@ class UserStore {
     return publicUser(user);
   }
 
+  async updatePassword(email, password) {
+    const user = this.findByEmail(email);
+    if (!user) throw new Error('Unknown user');
+    const salt = crypto.randomBytes(16);
+    const hash = await scrypt(password, salt);
+    user.passwordHash = `${salt.toString('hex')}:${hash.toString('hex')}`;
+  }
+
   // Returns the public user when the credentials match, otherwise null.
   async verifyCredentials(email, password) {
     const user = this.findByEmail(email);
-    const [salt, hash] = (user ? user.passwordHash : DUMMY_HASH).split(':');
+    const stored = user ? user.passwordHash : DUMMY_HASH;
+    const [salt, hash] = stored.split(':');
     const actual = await scrypt(password, Buffer.from(salt, 'hex'));
     const matches = crypto.timingSafeEqual(actual, Buffer.from(hash, 'hex'));
-    return user && matches ? publicUser(user) : null;
+    // A reset that finished while we were hashing makes the old password invalid.
+    return user && matches && user.passwordHash === stored ? publicUser(user) : null;
   }
 
   getPublicByEmail(email) {
